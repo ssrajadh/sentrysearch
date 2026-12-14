@@ -126,10 +126,13 @@ class TestVideoForwarding:
         assert model.language_model._rope_deltas is None
         assert model.language_model._position_ids is None
 
-    def test_rope_state_untouched_without_pixels(self):
+    def test_rope_state_reset_for_text_only_call(self):
+        """A text query carries no pixels, so upstream never resets for it
+        and would reuse whatever the previous call cached (#109)."""
         model = _make_model()
         model(input_ids="ids")
-        assert model.language_model._rope_deltas == "stale"
+        assert model.language_model._rope_deltas is None
+        assert model.language_model._position_ids is None
 
     def test_grid_still_forwarded(self):
         model = _make_model()
@@ -161,6 +164,87 @@ class TestVideoForwarding:
         model(input_ids="ids", pixel_values="IMG", image_grid_thw="grid")
         assert model.seen_call["pixel_values"] == "IMG"
         assert "pixel_values_videos" not in model.seen_embeddings
+
+
+class _CachingStubBase:
+    """Mimics upstream ``_last_hidden_state`` rope caching (mlx-vlm 0.7.x).
+
+    Upstream clears the cache only when ``pixel_values`` is set, then reuses
+    cached ``_position_ids`` whenever they are at least as long as the new
+    input. Video positions are not a plain ``range``, so a shorter text
+    input sliced from them gets different positions than it would fresh.
+    """
+
+    def __init__(self):
+        self.language_model = types.SimpleNamespace(
+            _rope_deltas=None, _position_ids=None)
+
+    def __call__(self, input_ids=None, pixel_values=None, **kwargs):
+        lm = self.language_model
+        self.get_input_embeddings(input_ids=input_ids,
+                                  pixel_values=pixel_values)
+        if pixel_values is not None:
+            lm._rope_deltas = None
+            lm._position_ids = None
+        if lm._position_ids is not None and len(lm._position_ids) >= len(input_ids):
+            positions = lm._position_ids[: len(input_ids)]
+        else:
+            positions = self._rope_index(input_ids)
+            lm._rope_deltas = "deltas"
+            lm._position_ids = positions
+        # The "embedding" is just the positions the tokens were run at.
+        return tuple(positions)
+
+    def get_input_embeddings(self, input_ids=None, pixel_values=None, **kwargs):
+        self._saw_video = "pixel_values_videos" in kwargs
+
+    def _rope_index(self, input_ids):
+        if self._saw_video:
+            # Video tokens share temporal positions, so the sequence stalls.
+            return [min(i, 2) for i in range(len(input_ids))]
+        return list(range(len(input_ids)))
+
+
+class TestQueryIndependentOfPriorCalls:
+    """embed_query must return the same vector whatever ran before it (#109)."""
+
+    def _model(self, base=_CachingStubBase):
+        cls = _video_capable_class(base)
+        model = cls.__new__(cls)
+        base.__init__(model)
+        return model
+
+    QUERY = ["q"] * 5
+    VIDEO = ["v"] * 20
+
+    def test_query_same_before_and_after_video(self):
+        model = self._model()
+        before = model(input_ids=self.QUERY)
+        model(input_ids=self.VIDEO, pixel_values_videos="PIXELS")
+        after = model(input_ids=self.QUERY)
+        assert after == before
+
+    def test_query_after_video_matches_fresh_model(self):
+        model = self._model()
+        model(input_ids=self.VIDEO, pixel_values_videos="PIXELS")
+        assert model(input_ids=self.QUERY) == self._model()(input_ids=self.QUERY)
+
+    def test_video_unaffected_by_preceding_query(self):
+        """Existing indexes stay valid: video vectors don't change."""
+        fresh = self._model()(input_ids=self.VIDEO, pixel_values_videos="PIXELS")
+        model = self._model()
+        model(input_ids=self.QUERY)
+        assert model(input_ids=self.VIDEO, pixel_values_videos="PIXELS") == fresh
+
+    def test_stub_reproduces_upstream_bug(self):
+        """Guard the guard: without the shim, the stub must leak video
+        positions into the next text call, or the tests above prove nothing."""
+        base = _CachingStubBase()
+        before = base(input_ids=self.QUERY)
+        base.get_input_embeddings = lambda **kw: setattr(base, "_saw_video", True)
+        base(input_ids=self.VIDEO)
+        base.get_input_embeddings = lambda **kw: setattr(base, "_saw_video", False)
+        assert base(input_ids=self.QUERY) != before
 
 
 class TestBox:
