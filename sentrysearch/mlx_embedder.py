@@ -105,11 +105,13 @@ def _video_capable_class(base):
                      pixel_values=None, pixel_values_videos=None,
                      image_grid_thw=None, video_grid_thw=None, **kwargs):
             self._pending_video = _Box(pixel_values_videos)
-            if pixel_values_videos is not None:
-                # Upstream resets cached rope state only when pixel_values is
-                # set, so a video-only call would reuse stale positions.
-                self.language_model._rope_deltas = None
-                self.language_model._position_ids = None
+            # Upstream resets cached rope state only when pixel_values is set,
+            # then reuses cached positions for any input no longer than them.
+            # So a video-only call, or a text query after a video, would run
+            # at the previous call's positions (#109). Every embedding is an
+            # independent forward pass (cache=None), so reset on every call.
+            self.language_model._rope_deltas = None
+            self.language_model._position_ids = None
             try:
                 return super().__call__(
                     input_ids,
