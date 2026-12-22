@@ -225,6 +225,24 @@ def _strip_private_result_fields(results: list[dict]) -> list[dict]:
     ]
 
 
+def _release_gpu_memory() -> None:
+    """Free a dropped local model before loading another one.
+
+    Dropping the last reference isn't enough: the model's modules form
+    reference cycles, so its VRAM stays allocated until the GC runs. On a
+    12 GB card the embedder and reranker don't fit side by side.
+    """
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+    except ImportError:
+        return
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def _get_search_reranker(
     backend: str,
     model: str | None,
@@ -235,6 +253,7 @@ def _get_search_reranker(
         from .qwen_reranker import QwenReranker
 
         reset_embedder()
+        _release_gpu_memory()
         return QwenReranker(
             model_name=model or "qwen8b",
             quantize=quantize,

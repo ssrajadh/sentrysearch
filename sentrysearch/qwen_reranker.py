@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+from .chunker import preprocess_chunk
 from .local_embedder import LocalModelError, _cpu_fallback_warning
 from .reranker import RerankScore, build_rerank_prompt, parse_rerank_response
 
@@ -185,6 +186,10 @@ class QwenReranker:
             raise LocalModelError(f"Clip file not found: {clip}")
 
         t0 = time.monotonic()
+        # The candidate is cut from the original file. Shrink it like indexing
+        # does: the video reader decodes every frame at full size, so a 30s 4K
+        # clip needs >60 GB RAM, and a 30s HD one overflows a 12 GB GPU.
+        clip = Path(preprocess_chunk(str(clip)))
         conversation = [
             {
                 "role": "user",

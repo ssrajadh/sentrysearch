@@ -137,6 +137,54 @@ class TestQwenReranker:
         conversation = reranker._processor.apply_chat_template.call_args.args[0]
         assert conversation[0]["content"][0]["video"] == str(clip.resolve())
 
+    def test_embedder_is_collected_before_reranker_loads(self):
+        """The dropped embedder sits in reference cycles until the GC runs."""
+        from sentrysearch.cli import _get_search_reranker
+
+        calls = []
+        torch_module = types.ModuleType("torch")
+        torch_module.cuda = MagicMock()
+        torch_module.cuda.is_available.return_value = True
+        torch_module.cuda.empty_cache.side_effect = lambda: calls.append("empty")
+        reranker = MagicMock()
+        reranker.load.side_effect = lambda: calls.append("load")
+
+        with patch.dict(sys.modules, {"torch": torch_module}), patch(
+            "sentrysearch.embedder.reset_embedder",
+            side_effect=lambda: calls.append("reset"),
+        ), patch("gc.collect", side_effect=lambda: calls.append("collect")), patch(
+            "sentrysearch.qwen_reranker.QwenReranker", return_value=reranker,
+        ):
+            _get_search_reranker("local", "qwen8b", None)
+
+        assert calls == ["reset", "collect", "empty", "load"]
+
+    def test_score_downscales_clip_before_reading_it(self, tmp_path):
+        """Candidates come from the original file; 4K clips exhaust RAM/VRAM."""
+        clip = tmp_path / "candidate.mp4"
+        clip.write_bytes(b"fake-video")
+        small = tmp_path / "candidate_preprocessed.mp4"
+        small.write_bytes(b"small")
+
+        reranker = QwenReranker("qwen2b")
+        reranker._model = MagicMock(device="cpu")
+        reranker._model.generate.return_value = [[1, 2]]
+        reranker._processor = MagicMock()
+        reranker._processor.return_value = {"input_ids": [[1]]}
+        reranker._processor.batch_decode.return_value = ["{}"]
+        reranker._process_vision_info = MagicMock(return_value=(None, None, {}))
+
+        torch_module = types.ModuleType("torch")
+        torch_module.no_grad = lambda: _NoGrad()
+        with patch.dict(sys.modules, {"torch": torch_module}), patch(
+            "sentrysearch.qwen_reranker.preprocess_chunk", return_value=str(small),
+        ) as preprocess:
+            reranker.score("red truck", str(clip))
+
+        preprocess.assert_called_once_with(str(clip))
+        conversation = reranker._processor.apply_chat_template.call_args.args[0]
+        assert conversation[0]["content"][0]["video"] == str(small.resolve())
+
     def test_score_generates_decodes_and_parses(self, tmp_path):
         clip = tmp_path / "candidate.mp4"
         clip.write_bytes(b"fake-video")
