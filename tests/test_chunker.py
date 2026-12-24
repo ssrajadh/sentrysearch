@@ -1,6 +1,7 @@
 """Tests for sentrysearch.chunker."""
 
 import os
+import subprocess
 import shutil
 import sys
 from unittest.mock import patch
@@ -163,6 +164,26 @@ class TestPreprocessChunk:
         result = preprocess_chunk(str(src), target_resolution=32, target_fps=5)
         assert os.path.isfile(result)
         assert "preprocessed" in result
+
+    @pytest.mark.parametrize("size, expected", [
+        ("640x360", (640, 360)),
+        ("64x65", (64, 64)),  # libx264 needs an even height
+        ("1280x720", (854, 480)),
+    ])
+    def test_only_scales_down(self, ffmpeg_exe, tmp_path, size, expected):
+        src = tmp_path / "input.mp4"
+        subprocess.run(
+            [ffmpeg_exe, "-y", "-f", "lavfi",
+             "-i", f"testsrc2=size={size}:rate=10:duration=1",
+             "-c:v", "libx264", "-pix_fmt", "yuv444p", str(src)],
+            capture_output=True, check=True,
+        )
+        result = preprocess_chunk(str(src))
+        assert result != str(src)
+        info = subprocess.run(
+            [ffmpeg_exe, "-i", result], capture_output=True, text=True,
+        ).stderr
+        assert "{}x{}".format(*expected) in info
 
     def test_falls_back_on_invalid_input(self, tmp_path):
         fake = tmp_path / "not_a_video.mp4"
