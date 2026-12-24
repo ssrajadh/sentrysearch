@@ -39,6 +39,7 @@ class QwenReranker:
         self._model = None
         self._processor = None
         self._process_vision_info = None
+        self._warned_downscale = False
 
     def load(self):
         self._load_model()
@@ -189,7 +190,19 @@ class QwenReranker:
         # The candidate is cut from the original file. Shrink it like indexing
         # does: the video reader decodes every frame at full size, so a 30s 4K
         # clip needs >60 GB RAM, and a 30s HD one overflows a 12 GB GPU.
-        clip = Path(preprocess_chunk(str(clip)))
+        small_clip = preprocess_chunk(str(clip))
+        if small_clip == str(clip):
+            # preprocess_chunk returns its input when ffmpeg fails. Reading the
+            # full-size clip could exhaust memory, so skip this candidate.
+            if not self._warned_downscale:
+                self._warned_downscale = True
+                print(
+                    "Warning: could not downscale a clip for reranking (ffmpeg "
+                    "failed); affected results keep their embedding rank.",
+                    file=sys.stderr,
+                )
+            raise LocalModelError(f"Could not downscale clip: {clip}")
+        clip = Path(small_clip)
         conversation = [
             {
                 "role": "user",

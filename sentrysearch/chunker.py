@@ -368,6 +368,7 @@ def preprocess_chunk(
     Args:
         chunk_path: Path to the input video chunk.
         target_resolution: Target height in pixels (width scales to maintain aspect ratio).
+            Shorter videos keep their height; they are never enlarged.
         target_fps: Target frames per second.
 
     Returns:
@@ -383,7 +384,10 @@ def preprocess_chunk(
                 ffmpeg_exe,
                 "-y",
                 "-i", chunk_path,
-                "-vf", f"scale=-2:{target_resolution},fps={target_fps}",
+                # trunc keeps the height even, which libx264 requires.
+                "-vf",
+                f"scale=-2:'min({target_resolution},trunc(ih/2)*2)',"
+                f"fps={target_fps}",
                 "-c:v", "libx264",
                 "-crf", "28",
                 "-c:a", "aac",

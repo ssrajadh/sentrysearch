@@ -24,6 +24,17 @@ class _NoGrad:
         return False
 
 
+@pytest.fixture
+def downscaled(tmp_path):
+    """Stand in for ffmpeg: the fake clips in these tests can't be decoded."""
+    small = tmp_path / "candidate_preprocessed.mp4"
+    small.write_bytes(b"small")
+    with patch(
+        "sentrysearch.qwen_reranker.preprocess_chunk", return_value=str(small),
+    ):
+        yield small
+
+
 class TestQwenReranker:
     def test_aliases_resolve_to_instruct_models(self):
         reranker = QwenReranker("qwen2b")
@@ -107,7 +118,7 @@ class TestQwenReranker:
         assert reranker._model is model
         assert reranker._process_vision_info is process_vision_info
 
-    def test_score_passes_clip_path_without_file_prefix(self, tmp_path):
+    def test_score_passes_clip_path_without_file_prefix(self, tmp_path, downscaled):
         """"file://" + a Windows path is not a valid URI, so the plain path is sent."""
         clip = tmp_path / "candidate.mp4"
         clip.write_bytes(b"fake-video")
@@ -135,7 +146,7 @@ class TestQwenReranker:
             reranker.score("red truck", str(clip))
 
         conversation = reranker._processor.apply_chat_template.call_args.args[0]
-        assert conversation[0]["content"][0]["video"] == str(clip.resolve())
+        assert conversation[0]["content"][0]["video"] == str(downscaled.resolve())
 
     def test_embedder_is_collected_before_reranker_loads(self):
         """The dropped embedder sits in reference cycles until the GC runs."""
@@ -185,7 +196,28 @@ class TestQwenReranker:
         conversation = reranker._processor.apply_chat_template.call_args.args[0]
         assert conversation[0]["content"][0]["video"] == str(small.resolve())
 
-    def test_score_generates_decodes_and_parses(self, tmp_path):
+    def test_score_skips_clip_that_cannot_be_downscaled(self, tmp_path, capsys):
+        """Reading the full-size clip instead could exhaust memory."""
+        clip = tmp_path / "candidate.mp4"
+        clip.write_bytes(b"fake-video")
+
+        reranker = QwenReranker("qwen2b")
+        reranker._model = MagicMock(device="cpu")
+        reranker._processor = MagicMock()
+        reranker._process_vision_info = MagicMock()
+
+        with patch.dict(sys.modules, {"torch": types.ModuleType("torch")}), patch(
+            "sentrysearch.qwen_reranker.preprocess_chunk", side_effect=lambda p: p,
+        ):
+            for _ in range(2):
+                with pytest.raises(LocalModelError, match="Could not downscale"):
+                    reranker.score("red truck", str(clip))
+
+        reranker._process_vision_info.assert_not_called()
+        # Warned once, not once per candidate.
+        assert capsys.readouterr().err.count("could not downscale") == 1
+
+    def test_score_generates_decodes_and_parses(self, tmp_path, downscaled):
         clip = tmp_path / "candidate.mp4"
         clip.write_bytes(b"fake-video")
 
