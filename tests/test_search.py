@@ -160,3 +160,47 @@ class TestSearchDedupe:
         results = search_footage("q", tmp_store, n_results=5,
                                  dedupe_threshold=1.0)
         assert len(results) == 2
+
+    def test_dedupe_aligns_embeddings_with_sorted_scores(self, mock_embed_query):
+        """Out-of-order hits from a store must be sorted before extracting
+        embeddings so deduplication compares the actual ranked results."""
+        from unittest.mock import Mock
+        from sentrysearch.search import _search_with_embedding
+
+        emb_a = [1.0, 0.0, 0.0]
+        emb_b = [0.0, 1.0, 0.0]
+        store = Mock()
+        store.search.return_value = [
+            {
+                "source_file": "low.mp4",
+                "start_time": 0.0,
+                "end_time": 10.0,
+                "score": 0.2,
+                "embedding": emb_b,
+            },
+            {
+                "source_file": "dup.mp4",
+                "start_time": 0.0,
+                "end_time": 10.0,
+                "score": 0.9,
+                "embedding": emb_a,
+            },
+            {
+                "source_file": "top.mp4",
+                "start_time": 0.0,
+                "end_time": 10.0,
+                "score": 0.95,
+                "embedding": emb_a,
+            },
+        ]
+
+        results = _search_with_embedding([1.0, 0.0, 0.0], store, n_results=2,
+                                         dedupe_threshold=0.9)
+        assert [r["source_file"] for r in results] == ["top.mp4", "low.mp4"]
+
+    def test_non_positive_n_results_returns_empty(self, tmp_store, mock_embed_query):
+        tmp_store.add_chunk("c0", mock_embed_query, {
+            "source_file": "a.mp4", "start_time": 0.0, "end_time": 30.0,
+        })
+        assert search_footage("q", tmp_store, n_results=0) == []
+        assert search_footage("q", tmp_store, n_results=-1) == []

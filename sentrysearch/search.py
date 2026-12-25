@@ -18,6 +18,8 @@ def _search_with_embedding(
     n_results: int,
     dedupe_threshold: float | None = None,
 ) -> list[dict]:
+    if n_results <= 0:
+        return []
     if dedupe_threshold is not None and dedupe_threshold >= 1:
         dedupe_threshold = None  # every cosine is <= 1, so nothing to drop
     include_embeddings = dedupe_threshold is not None
@@ -25,6 +27,9 @@ def _search_with_embedding(
     pool = n_results * _DEDUPE_POOL_FACTOR if include_embeddings else n_results
     hits = store.search(embedding, n_results=pool,
                         include_embeddings=include_embeddings)
+    # Sort hits before building results and extracting embeddings so both arrays
+    # stay index-aligned during greedy deduplication.
+    hits = sorted(hits, key=lambda h: h["score"], reverse=True)
     results = [
         {
             "source_file": hit["source_file"],
@@ -34,7 +39,6 @@ def _search_with_embedding(
         }
         for hit in hits
     ]
-    results.sort(key=lambda r: r["similarity_score"], reverse=True)
 
     if dedupe_threshold is not None and len(results) > 1:
         embeddings = np.array([h["embedding"] for h in hits], dtype=np.float32)
