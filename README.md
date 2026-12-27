@@ -212,7 +212,7 @@ Refinement options:
 - `--against "<query>"` — score anomaly *relative to* a query. With `--against-mode within` (default), ranks anomalies among the top matches of the query ("the weird pedestrians in pedestrian clips"). With `--against-mode global`, finds clips that match the query *but* are unlike the rest of the index ("rare events of this type").
 - `--dedupe 0.9` — drop results too similar to a higher-ranked pick (default 0.9 cosine similarity). Prevents near-duplicate frames from filling the list.
 - `--exclude-baseline` — drop the half of the index nearest the centroid before scoring. Useful when the index is dominated by repetitive "boring" footage.
-- `-k, --neighbors 10` — *k* for `knn`/`lof`.
+- `-k, --neighbors 10` — number of neighbors for `knn` and `lof`. With two candidate clips, each has just one neighbor, even at the default setting.
 - `--no-trim` — print the ranking without writing clips.
 
 > **Caveat:** Statistically anomalous ≠ interesting. Sensor glitches, lens flare, night frames in a mostly-daytime index, and the lone garage clip all rank high. Use `--exclude-baseline` and `--dedupe` to filter the noise, or `--against` to constrain by topic.
