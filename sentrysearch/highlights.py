@@ -95,6 +95,8 @@ def _dedupe_indices(
     limit: int,
 ) -> list[int]:
     """Greedy MMR-style dedupe: drop entries too similar to a higher-ranked pick."""
+    if limit <= 0:
+        return []
     kept: list[int] = []
     for idx in ranked:
         i = int(idx)
@@ -131,6 +133,8 @@ def rank_highlights(
         raise ValueError(f"method must be one of {SCORING_METHODS}")
     if against_mode not in AGAINST_MODES:
         raise ValueError(f"against-mode must be one of {AGAINST_MODES}")
+    if count <= 0:
+        return []
 
     X, metas = _load_index(store)
     n = X.shape[0]

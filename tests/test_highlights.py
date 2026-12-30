@@ -92,6 +92,12 @@ class TestDedupe:
         kept = _dedupe_indices(ranked, Xn, threshold=0.5, limit=2)
         assert len(kept) == 2
 
+    def test_non_positive_limit_returns_empty(self):
+        Xn = _normalize(np.eye(3, dtype=np.float32))
+        ranked = np.arange(3)
+        assert _dedupe_indices(ranked, Xn, threshold=0.5, limit=0) == []
+        assert _dedupe_indices(ranked, Xn, threshold=0.5, limit=-1) == []
+
 
 class TestBaselineMask:
     def test_keeps_far_points(self):
@@ -135,6 +141,11 @@ class TestRankHighlights:
         results = rank_highlights(tmp_store, count=2, method="knn", neighbors=5,
                                   dedupe_threshold=1.0)
         assert len(results) == 2
+
+    def test_non_positive_count_returns_empty(self, tmp_store):
+        self._populate(tmp_store)
+        assert rank_highlights(tmp_store, count=0) == []
+        assert rank_highlights(tmp_store, count=-2) == []
 
     def test_empty_index_returns_empty(self, tmp_store):
         results = rank_highlights(tmp_store, count=5)
