@@ -14,6 +14,7 @@ from sentrysearch.chunker import (
     _parse_duration_from_ffmpeg_output,
     chunk_video,
     expected_chunk_spans,
+    is_still_frame_chunk,
     preprocess_chunk,
     scan_directory,
 )
@@ -190,6 +191,40 @@ class TestPreprocessChunk:
         fake.write_text("this is not a video")
         result = preprocess_chunk(str(fake))
         assert result == str(fake)
+
+
+# ---------------------------------------------------------------------------
+# is_still_frame_chunk
+# ---------------------------------------------------------------------------
+
+class TestIsStillFrameChunk:
+    def _make_video(self, ffmpeg_exe, path, source):
+        subprocess.run(
+            [ffmpeg_exe, "-y", "-f", "lavfi", "-i", source,
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)],
+            capture_output=True, check=True,
+        )
+        return str(path)
+
+    def test_still_video_detected(self, ffmpeg_exe, tmp_path):
+        """ffmpeg 9 removed -vsync. The error was swallowed, so every chunk
+        looked like it had motion and still footage was embedded anyway."""
+        video = self._make_video(
+            ffmpeg_exe, tmp_path / "still.mp4",
+            "color=c=gray:s=320x240:r=24:d=3",
+        )
+        assert is_still_frame_chunk(video) is True
+
+    def test_moving_video_not_still(self, ffmpeg_exe, tmp_path, capsys):
+        """Checks the sampled frames too: a failed extraction also returns
+        False, so the return value alone would prove nothing."""
+        video = self._make_video(
+            ffmpeg_exe, tmp_path / "moving.mp4",
+            "mandelbrot=s=320x240:r=24:end_scale=0.01:end_pts=48,trim=duration=3",
+        )
+        assert is_still_frame_chunk(video, verbose=True) is False
+        sizes = capsys.readouterr().err.split("frame sizes: ")[1].split(", ")
+        assert len(sizes) == 3
 
 
 # ---------------------------------------------------------------------------

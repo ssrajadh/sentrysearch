@@ -318,8 +318,12 @@ def is_still_frame_chunk(
             [
                 ffmpeg_exe, "-y",
                 "-i", chunk_path,
-                "-vf", f"select=eq(n\\,0)+eq(n\\,{f1})+eq(n\\,{f2})",
-                "-vsync", "vfr",
+                # Retime the picks to 1 fps so ffmpeg doesn't duplicate frames to
+                # fill the gaps between them. Neither flag for this works on
+                # every version: ffmpeg 9 removed -vsync, and -fps_mode needs 5.1.
+                "-vf",
+                f"select=eq(n\\,0)+eq(n\\,{f1})+eq(n\\,{f2}),setpts=N/TB",
+                "-r", "1",
                 out_pattern,
             ],
             capture_output=True, check=True,
