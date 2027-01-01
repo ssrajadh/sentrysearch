@@ -1,6 +1,7 @@
 """Shared test fixtures."""
 
 import math
+import shutil
 import subprocess
 
 import pytest
@@ -102,6 +103,19 @@ def tiny_video(ffmpeg_exe, tmp_path_factory):
     )
     assert video_path.exists() and video_path.stat().st_size > 0
     return str(video_path)
+
+
+@pytest.fixture
+def accented_video(tiny_video, tmp_path, monkeypatch):
+    """A video whose name can't be decoded with a Windows code page.
+
+    ffmpeg prints the path as UTF-8 and one of its bytes (0x81) doesn't exist
+    in cp1252. The code page is faked so this is covered on every OS.
+    """
+    monkeypatch.setattr("locale.getencoding", lambda: "cp1252")
+    path = tmp_path / "Łódź.mp4"
+    shutil.copy(tiny_video, path)
+    return str(path)
 
 
 @pytest.fixture(scope="session")

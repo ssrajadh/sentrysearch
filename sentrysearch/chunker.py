@@ -99,7 +99,10 @@ def _get_video_duration(video_path: str) -> float:
                 video_path,
             ],
             capture_output=True,
-            text=True,
+            # ffmpeg and ffprobe write UTF-8 on every OS. text=True alone would
+            # decode it with the Windows code page and fail on many file names.
+            encoding="utf-8",
+            errors="replace",
             check=True,
         )
         info = json.loads(result.stdout)
@@ -109,7 +112,8 @@ def _get_video_duration(video_path: str) -> float:
     result = subprocess.run(
         [ffmpeg_exe, "-i", video_path],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     return _parse_duration_from_ffmpeg_output(result.stderr)
@@ -163,7 +167,8 @@ def probe_error(video_path: str) -> str:
         cmd = [_get_ffmpeg_executable(), "-hide_banner", "-i", video_path]
     try:
         result = subprocess.run(
-            cmd, capture_output=True, text=True, check=False, timeout=30,
+            cmd, capture_output=True, encoding="utf-8", errors="replace",
+            check=False, timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         return str(e)
@@ -286,7 +291,8 @@ def is_still_frame_chunk(
         result = subprocess.run(
             [ffmpeg_exe, "-i", chunk_path, "-map", "0:v:0",
              "-c", "copy", "-f", "null", "-"],
-            capture_output=True, text=True, check=False,
+            capture_output=True, encoding="utf-8", errors="replace",
+            check=False,
         )
         stderr = result.stderr
         match = re.search(r"frame=\s*(\d+)", stderr)

@@ -179,7 +179,7 @@ def _parse_base_datetime(source_file: str) -> datetime | None:
         ffmpeg_exe = _get_ffmpeg_executable()
         r = subprocess.run(
             [ffmpeg_exe, "-i", source_file],
-            capture_output=True, text=True,
+            capture_output=True, encoding="utf-8", errors="replace",
         )
         ct = re.search(
             r"creation_time\s*:\s*(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})",
@@ -216,7 +216,7 @@ def _get_video_dimensions(video_path: str) -> tuple[int, int]:
     ffmpeg_exe = _get_ffmpeg_executable()
     r = subprocess.run(
         [ffmpeg_exe, "-i", video_path],
-        capture_output=True, text=True,
+        capture_output=True, encoding="utf-8", errors="replace",
     )
     m = re.search(r"(\d{2,5})x(\d{2,5})", r.stderr)
     if m:
@@ -507,7 +507,8 @@ def apply_overlay(
                     output_path,
                 ],
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
             )
             if result.returncode == 0 and os.path.isfile(output_path):
                 return output_path

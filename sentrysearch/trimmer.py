@@ -64,7 +64,8 @@ def trim_clip(
             output_path,
         ],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
 
     # Accept if copy produced a non-empty file (ffmpeg may return non-zero
@@ -88,7 +89,8 @@ def trim_clip(
             output_path,
         ],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
 
     if reencode_result.returncode == 0 and os.path.isfile(output_path):
@@ -106,7 +108,8 @@ def trim_clip(
             output_path,
         ],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
 
     if final_result.returncode == 0 and os.path.isfile(output_path):
