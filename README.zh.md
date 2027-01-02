@@ -196,7 +196,7 @@ $ sentrysearch highlights -n 3
 - `--against "<query>"` — 相对某条查询做异常度。`--against-mode within`（默认）在「该查询的 top 匹配」里再排异常（例如「行人片段里最怪的行人」）；`--against-mode global` 则找「既像该查询、又与索引其余部分都不像」的稀有事件。
 - `--dedupe 0.9` — 与更高名次结果过像（默认余弦相似度 0.9）的条目丢弃，避免列表被几乎相同的帧占满。
 - `--exclude-baseline` — 先丢掉离质心最近的一半索引再打分；索引被大量重复「无聊」画面主导时有用。
-- `-k, --neighbors 10` — `knn` / `lof` 的 *k*。
+- `-k, --neighbors 10` — `knn` 和 `lof` 的邻居数。只有两个候选片段时，即使使用默认值，每个片段也只有一个邻居。
 - `--no-trim` — 只打印排名，不写裁剪文件。
 
 > **注意：** 统计意义上的「异常」不等于「有意思」。传感器 glitch、眩光、夜间帧混在大量白天里、或唯一一段车库录像都会得高分。可配合 `--exclude-baseline`、`--dedupe` 降噪，或用 `--against` 把主题收窄。

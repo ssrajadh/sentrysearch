@@ -67,6 +67,18 @@ class TestScoring:
         top3 = set(np.argsort(-scores)[:3].tolist())
         assert top3 == {20, 21, 22}
 
+    def test_lof_two_chunks_are_each_others_only_neighbor(self):
+        scores = _score_lof(np.eye(2, dtype=np.float32), k=10)
+        np.testing.assert_allclose(scores, [1.0, 1.0])
+
+    def test_lof_respects_one_neighbor(self):
+        # A and C are each other's nearest neighbor at cosine distance 0.4.
+        # B's nearest neighbor is A at distance 1, so its LOF is 1 / 0.4.
+        Xn = np.array([[1.0, 0.0], [0.0, 1.0], [0.6, -0.8]])
+        scores = _score_lof(Xn, k=1)
+        assert np.argmax(scores) == 1
+        assert math.isclose(scores[1], 2.5)
+
     def test_knn_clamps_k_above_n(self):
         Xn = _normalize(np.random.default_rng(1).standard_normal((4, 8)).astype(np.float32))
         # k larger than n-1 should not raise

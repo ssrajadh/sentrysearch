@@ -56,7 +56,7 @@ def _score_knn(Xn: np.ndarray, k: int) -> np.ndarray:
 def _score_lof(Xn: np.ndarray, k: int) -> np.ndarray:
     n = Xn.shape[0]
     D = _cosine_distance_matrix(Xn)
-    k = max(2, min(k, n - 1))
+    k = max(1, min(k, n - 1))
     knn_idx = np.argsort(D, axis=1)[:, :k]
     rows = np.arange(n)[:, None]
     k_dist_vec = D[rows, knn_idx[:, k - 1:k]].squeeze(1)  # (n,)
