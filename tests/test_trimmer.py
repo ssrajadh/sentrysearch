@@ -48,6 +48,11 @@ class TestTrimClip:
         assert os.path.isfile(result)
         assert os.path.getsize(result) > 0
 
+    def test_name_outside_the_code_page(self, accented_video, tmp_path):
+        output = str(tmp_path / "trimmed.mp4")
+        assert trim_clip(accented_video, 0.5, 2.5, output) == output
+        assert os.path.getsize(output) > 0
+
     def test_end_before_start_raises(self, tiny_video, tmp_path):
         output = str(tmp_path / "bad.mp4")
         with pytest.raises(ValueError, match="end_time.*must be greater"):

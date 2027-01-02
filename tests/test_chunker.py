@@ -80,6 +80,13 @@ class TestGetVideoDuration:
         with pytest.raises(Exception):
             _get_video_duration("/nonexistent/video.mp4")
 
+    def test_name_outside_the_code_page(self, accented_video):
+        assert 2.5 <= _get_video_duration(accented_video) <= 3.5
+
+    def test_name_outside_the_code_page_without_ffprobe(self, accented_video):
+        with patch("sentrysearch.chunker.shutil.which", return_value=None):
+            assert 2.5 <= _get_video_duration(accented_video) <= 3.5
+
 
 # ---------------------------------------------------------------------------
 # chunk_video
@@ -269,3 +276,12 @@ class TestProbeError:
         reason = probe_error(str(bad))
         assert "Invalid data" in reason
         assert str(bad) not in reason  # the path prefix is trimmed
+
+    def test_name_outside_the_code_page(self, accented_video):
+        from sentrysearch.chunker import probe_error
+
+        with open(accented_video, "wb") as f:
+            f.write(b"\x00\x01 definitely not a video")
+        reason = probe_error(accented_video)
+        assert "Invalid data" in reason
+        assert accented_video not in reason
